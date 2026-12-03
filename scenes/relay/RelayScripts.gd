@@ -1,7 +1,7 @@
 # scenes/relay/RelayScripts.gd
 # Everything said over the relay: calls, text exchanges and notices, as data
 # for RelayRunner (step format documented there). Copy source:
-# planning/deadcast/2026-11-05-relay-copy.md.
+# planning/deadcast/2026-11-05-reference-relay-copy.md.
 #
 # Each script has:
 #   id        unique, stored in the save once played

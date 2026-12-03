@@ -3,7 +3,7 @@
 # to the payload, with the payload's hex block hanging under it. Load is the bar on the
 # winch head and the trace's amplitude; an incoming hit is an amber packet climbing the
 # trace (distance to the winch = time to impact); fragments decode as the block rises
-# through the DECODE line. Ported from planning/deadcast/2026-11-05-haul-poc.html.
+# through the DECODE line. Ported from planning/deadcast/2026-11-05-mock-haul-poc.html.
 #
 # Draws in the prototype's 1280x800 design space, scaled to fit. Reads HaulRun's state
 # and owns no rules - only cosmetic bits (hex riding up the line, filler shimmer).

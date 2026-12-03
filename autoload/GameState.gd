@@ -94,7 +94,7 @@ var first_dive_hints_done: bool = false
 # The first hostile of a save is a guided override fight (OverrideSim.guided).
 var override_guided_done: bool = false
 
-# The relay (planning/deadcast/2026-11-05-relay-plan.md): which RelayScripts
+# The relay (planning/deadcast/2026-11-05-plan-relay.md): which RelayScripts
 # have played, and the thread of everything said, newest last. Each entry is
 # {"contact", "run", "kind", "script_id", "lines": [{"who", "text"}], "read"}.
 const RELAY_ENTRY_CALL := "call"
