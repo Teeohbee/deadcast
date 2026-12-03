@@ -1,7 +1,7 @@
 # scenes/dive_run/override/OverrideView.gd
 # The encounter frame for a hostile: portrait, anchor, intent, the charging lock with its
 # timer, the battle log and the rig's codes. Ported from the look book
-# (planning/deadcast/2026-11-05-override-combo-v2.html). Draws in a 964x686 design
+# (planning/deadcast/2026-11-05-mock-override-combo-v2.html). Draws in a 964x686 design
 # space, scaled to fit. Reads OverrideRun's state and owns no rules.
 class_name OverrideView
 extends Control

@@ -1,6 +1,6 @@
 # scenes/dive_run/haul/HaulFragments.gd
 # The hex block that hangs under a haul payload, with fragments of the file hidden in
-# it word-search style. Ported from the prototype (planning/deadcast/2026-11-05-haul-poc.html).
+# it word-search style. Ported from the prototype (planning/deadcast/2026-11-05-mock-haul-poc.html).
 #
 # - Each fragment sits across or down, in story order from the top (fragment i starts in
 #   the i-th horizontal band). Letters sit on the character grid, not on hex pairs, so a
