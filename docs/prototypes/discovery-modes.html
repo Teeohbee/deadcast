@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE - Deadcast discovery modes</title>
+<!--
+  PROTOTYPE, throwaway. Wayfinder ticket "Which kind of discovery lands: deduce, assemble or read?" (Teeohbee/deadcast#66).
+  One mystery (the unaddressed letter), three ways to crack it, switchable via ?variant=deduce|assemble|read.
+  The discovery moment only: clues are handed over, no dive. Same five sources in every variant.
+-->
+<style>
+:root {
+  --bg: #050806; --panel: #070c09; --border: #16251d; --green: #22c55e; --dim: #6b8f7a;
+  --amber: #f59e0b; --red: #ef4444; --text: #d1d5db; --sky: #38bdf8;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(--mono); padding: 14px 16px 90px; }
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 12px; flex-wrap: wrap; }
+h1 { font-size: 15px; margin: 0; color: var(--green); font-weight: 600; }
+.sub { color: var(--dim); font-size: 12px; }
+.proto { color: var(--amber); }
+.knobs { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12px; }
+.knobs button, .btn { font: 12px var(--mono); background: #030504; color: var(--dim); border: 1px solid var(--border); padding: 4px 8px; cursor: pointer; }
+.knobs button.on { color: var(--bg); background: var(--green); border-color: var(--green); }
+.panel { background: var(--panel); border: 1px solid var(--border); padding: 12px; min-width: 0; }
+.panel.focus { border-color: var(--sky); }
+.panel h2 { font-size: 11.5px; color: var(--dim); margin: 0 0 8px; text-transform: uppercase; letter-spacing: .08em; font-weight: 500; }
+pre.doc { margin: 0; white-space: pre-wrap; font: 13px/1.55 var(--mono); }
+.grid3 { display: grid; grid-template-columns: 200px minmax(0, 1fr) 360px; gap: 12px; }
+.list { display: grid; gap: 4px; }
+.item { padding: 5px 8px; border: 1px solid var(--border); color: var(--dim); font-size: 12.5px; }
+.item.cur { border-color: var(--green); color: var(--text); box-shadow: inset 3px 0 0 var(--green); }
+.item.seen::after { content: " ·"; color: var(--green); }
+.tok { color: var(--amber); border-bottom: 1px dotted var(--amber); }
+.tok.got { color: var(--green); border-bottom-color: var(--green); }
+.tok.sel { outline: 2px solid var(--sky); outline-offset: 1px; }
+.stmt { display: grid; gap: 8px; font-size: 13.5px; }
+.slotrow { padding: 6px 8px; border: 1px solid var(--border); }
+.slotrow.sel { border-color: var(--sky); }
+.slotrow .v { color: var(--green); }
+.slotrow .v.empty { color: var(--dim); }
+.slotrow.locked { border-color: var(--green); }
+.bank { margin-top: 10px; font-size: 12px; color: var(--dim); }
+.bank span { display: inline-block; margin: 2px 6px 2px 0; color: var(--text); }
+.fb { min-height: 1.5em; margin-top: 10px; }
+.fb.ok { color: var(--green); } .fb.warn { color: var(--amber); } .fb.bad { color: var(--red); }
+.hint { color: var(--dim); font-size: 12px; margin-top: 10px; }
+.hint b { color: var(--text); font-weight: 500; }
+.state { color: #3e5a4a; font-size: 11px; margin-top: 12px; white-space: pre-wrap; }
+.epi { margin-top: 12px; padding: 12px; border: 1px solid var(--green); color: var(--text); }
+.epi b { color: var(--green); }
+/* assemble */
+.asm { display: grid; gap: 12px; }
+canvas { display: block; width: 100%; height: auto; border: 1px solid var(--border); background: #020403; }
+.cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.card { border: 1px solid var(--border); padding: 8px; min-height: 92px; font-size: 12.5px; background: #030504; }
+.card.cur { border-color: var(--sky); }
+.card.held { border-color: var(--amber); color: var(--amber); }
+.card .lab { color: var(--dim); font-size: 11px; display: block; margin-bottom: 4px; }
+.card.empty { color: #2c4337; }
+.story { display: grid; gap: 2px; font-size: 13px; }
+.story .ln { color: var(--text); } .story .ln.dim { color: var(--dim); }
+.overlay { position: fixed; inset: 40px 10% 90px; background: var(--panel); border: 1px solid var(--sky); padding: 16px; overflow: auto; z-index: 5; }
+/* read */
+.rd { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; }
+.tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+.tabs .item { padding: 3px 8px; }
+.hex { display: grid; grid-template-columns: repeat(16, 2.6em); gap: 3px 4px; font: 15px/1.6 var(--mono); }
+.hex span { text-align: center; color: #7f9a8a; }
+.hex span.cursor { outline: 2px solid var(--sky); color: var(--text); }
+.hex span.selr { background: #0d2a3a; color: var(--text); }
+.hex span.n1 { color: var(--amber); }
+.hex span.n2 { color: var(--green); }
+.hdr { color: var(--dim); font-size: 12px; margin-bottom: 8px; }
+.words { display: flex; flex-wrap: wrap; gap: 6px; }
+.w { padding: 2px 8px; border: 1px solid var(--border); font-size: 12.5px; }
+.w.n1 { color: var(--amber); border-color: var(--amber); }
+.w.n2 { color: var(--bg); background: var(--green); border-color: var(--green); }
+/* switcher */
+.switch { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px;
+  background: #f5f5f4; color: #111; border-radius: 999px; padding: 6px 8px; box-shadow: 0 6px 24px rgba(0,0,0,.6); font: 13px system-ui, sans-serif; z-index: 10; }
+.switch button { background: none; border: 0; font-size: 16px; cursor: pointer; padding: 2px 10px; color: #111; }
+.switch .lbl { min-width: 210px; text-align: center; }
+.switch small { color: #666; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>The unaddressed letter</h1>
+    <div class="sub"><span class="proto">PROTOTYPE</span> · three ways to crack one small mystery · which one gives the "oh"?</div>
+  </div>
+  <div class="knobs" id="knobs"></div>
+</header>
+<main id="app"></main>
+<div class="switch">
+  <button id="prev" aria-label="Previous variant">◀</button>
+  <div class="lbl" id="vlabel"></div>
+  <button id="next" aria-label="Next variant">▶</button>
+</div>
+<script>
+// ---------------------------------------------------------------- shared mystery
+// The truth: Mira Sallow (tea stall, Gate 9 stop) wrote to T. Arlan (night lock keeper, green cup) at 23:52.
+// At 23:40 AXIOM-SVC revoked every night-crew account. The server couldn't find uid 0219, cleared the address,
+// held the letter and retried hourly until the power went at 02:10.
+const CLUES = [
+  { id: 'outbox', title: 'Outbox · MSG 4471', text:
+`FROM:    stall@gate9-tea.local
+TO:
+SENT:    14 MAR 23:52
+STATUS:  UNDELIVERED
+
+I've watched you take your tea at the stop every night
+for a year. Two sugars, the chipped green cup you won't
+let me replace. You always say the river sounds wrong
+tonight, and every night I tell you it sounds fine.
+
+Tomorrow I'll stop pretending it's about the cup.
+                                                - M.` },
+  { id: 'log', title: 'Mail server log · 14 MAR', text:
+`18:10:02  MSG 4466  dr.kell -> [[pike:o.pike]]        DELIVERED
+23:52:07  MSG 4471  stall -> uid 0219          LOOKUP FAIL
+23:52:07  MSG 4471  [[cleared:recipient cleared]]
+23:52:07  MSG 4471  [[held:HELD]], retry in 60m
+00:52:07  MSG 4471  -> uid 0219               LOOKUP FAIL
+01:52:07  MSG 4471  -> uid 0219               LOOKUP FAIL
+02:10:44  [[power:POWER LOST]]` },
+  { id: 'dir', title: 'Gate Authority · staff directory', text:
+`UID   NAME           ROLE                 SHIFT  STATUS
+0217  [[pike:PIKE, O.]]       lock crew            day    active
+0219  [[arlan:ARLAN, T.]]      lock keeper, Gate 9  night  [[revoked:REVOKED 14 MAR 23:40]]
+0220  [[dunmore:DUNMORE, S.]]    lock crew            night  REVOKED 14 MAR 23:40
+0231  [[kell:KELL, M.]]        site medic           day    active
+
+-- 14 MAR 23:40  bulk change: night-crew accounts revoked
+-- authorised: AXIOM-SVC` },
+  { id: 'till', title: 'Tea stall till · Gate 9 stop', text:
+`GATE 9 STOP TEA · prop. [[mira:MIRA SALLOW]]
+
+STANDING TABS
+  T. (night lock)   tea, two sugars   GREEN CUP (his own, chipped)
+  O.P.              coffee, black
+  Dr K.             peppermint
+
+LAST SALE  14 MAR 23:31  tea, two sugars` },
+  { id: 'kell', title: 'MSG 4466 · delivered', text:
+`FROM:    [[kell:dr.kell]]@gate-authority
+TO:      o.pike@gate-authority
+SENT:    14 MAR 18:10
+STATUS:  DELIVERED
+
+[[pike:Oren]] - your results are back and they're fine. Stop
+worrying, and stop drinking that coffee black, it's doing
+you no favours. Come by the stall tomorrow and I'll
+explain properly.
+                                                - M.` },
+];
+const TOKENS = {
+  mira: { label: 'Mira Sallow', kind: 'person' }, arlan: { label: 'T. Arlan', kind: 'person' },
+  pike: { label: 'O. Pike', kind: 'person' }, kell: { label: 'M. Kell', kind: 'person' },
+  dunmore: { label: 'S. Dunmore', kind: 'person' },
+  revoked: { label: 'his account was revoked', kind: 'reason' }, power: { label: 'the power was lost', kind: 'reason' },
+  cleared: { label: 'the address was cleared', kind: 'reason' }, held: { label: 'the server held it', kind: 'reason' },
+};
+const EPILOGUE = `<b>That's what happened.</b> Mira Sallow, who ran the tea stall at the Gate 9 stop, wrote to T. Arlan,
+the night lock keeper with the chipped green cup, at 23:52. Twelve minutes earlier, at 23:40, AXIOM-SVC had revoked
+every night-crew account at the Gate. The server couldn't find him, cleared the address and held the letter, trying
+every hour until the power went at 02:10. He never read it.<br><br><span class="sub">Why would Axiom lock out the
+night crew two and a half hours before the water came?</span>`;
+
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// split "[[id:text]]" markup into parts
+function parse(text) {
+  const parts = []; const re = /\[\[(\w+):([^\]]+)\]\]/g; let last = 0, m;
+  while ((m = re.exec(text))) { parts.push({ t: text.slice(last, m.index) }); parts.push({ tok: m[1], t: m[2] }); last = re.lastIndex; }
+  parts.push({ t: text.slice(last) }); return parts;
+}
+const plain = text => text.replace(/\[\[\w+:([^\]]+)\]\]/g, '$1');
+function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+const fmtT = ms => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s`; };
+
+// ---------------------------------------------------------------- variant: DEDUCE
+const deduce = {
+  key: 'deduce', name: 'Deduce',
+  knobs: { batch: true, close: true },
+  knobInfo: { batch: 'check all 3 together', close: '"one is wrong" signal' },
+  reset() { Object.assign(this, { clue: 0, zone: 'clue', word: 0, got: new Set(), seen: new Set([0]), slots: [null, null, null],
+    locked: [false, false, false], row: 0, checks: 0, fb: '', fbc: '', solved: false }); },
+  toks() { return parse(CLUES[this.clue].text).filter(p => p.tok); },
+  options(i) { const kind = i < 2 ? 'person' : 'reason'; return [null, ...[...this.got].filter(t => TOKENS[t].kind === kind)]; },
+  input(a) {
+    if (a === 'lb' || a === 'rb') { this.clue = (this.clue + (a === 'rb' ? 1 : CLUES.length - 1)) % CLUES.length; this.seen.add(this.clue); this.word = 0; return; }
+    if (a === 'y') { this.zone = this.zone === 'clue' ? 'answer' : 'clue'; return; }
+    if (a === 'x') return this.check();
+    if (this.zone === 'clue') {
+      const n = this.toks().length;
+      if (a === 'up') { this.clue = (this.clue + CLUES.length - 1) % CLUES.length; this.seen.add(this.clue); this.word = 0; }
+      if (a === 'down') { this.clue = (this.clue + 1) % CLUES.length; this.seen.add(this.clue); this.word = 0; }
+      if (!n) return;
+      if (a === 'left') this.word = (this.word + n - 1) % n;
+      if (a === 'right') this.word = (this.word + 1) % n;
+      if (a === 'a') { const t = this.toks()[this.word].tok; if (!this.got.has(t)) { this.got.add(t); this.fb = `Noted: ${TOKENS[t].label}`; this.fbc = ''; } }
+    } else {
+      if (a === 'up') this.row = (this.row + 3) % 4;
+      if (a === 'down') this.row = (this.row + 1) % 4;
+      if ((a === 'left' || a === 'right') && this.row < 3 && !this.locked[this.row]) {
+        const opts = this.options(this.row); let i = opts.indexOf(this.slots[this.row]);
+        i = (i + (a === 'right' ? 1 : opts.length - 1)) % opts.length; this.slots[this.row] = opts[i];
+      }
+      if (a === 'a' && this.row === 3) this.check();
+    }
+  },
+  check() {
+    if (this.solved) return;
+    const ans = ['mira', 'arlan', 'revoked'];
+    if (!this.knobs.batch) {
+      const r = this.row < 3 ? this.row : this.slots.findIndex((s, i) => s && !this.locked[i]);
+      if (r < 0 || !this.slots[r]) { this.fb = 'Pick a word for a line first.'; this.fbc = 'warn'; return; }
+      this.checks++;
+      if (this.slots[r] === ans[r]) { this.locked[r] = true; this.fb = 'That line is right.'; this.fbc = 'ok'; }
+      else { this.fb = 'That line is wrong.'; this.fbc = 'bad'; }
+      if (this.locked.every(Boolean)) this.solved = true;
+      return;
+    }
+    if (this.slots.some(s => !s)) { this.fb = 'Fill all three lines before checking.'; this.fbc = 'warn'; return; }
+    this.checks++;
+    const wrong = this.slots.filter((s, i) => s !== ans[i]).length;
+    if (!wrong) { this.solved = true; this.fb = ''; return; }
+    if (this.knobs.close && wrong === 1) { this.fb = 'Close. One of these is wrong.'; this.fbc = 'warn'; }
+    else { this.fb = 'That isn\'t what happened.'; this.fbc = 'bad'; }
+  },
+  render() {
+    let wi = 0;
+    const doc = parse(CLUES[this.clue].text).map(p => {
+      if (!p.tok) return esc(p.t);
+      const cls = ['tok', this.got.has(p.tok) ? 'got' : '', this.zone === 'clue' && wi === this.word ? 'sel' : ''].join(' '); wi++;
+      return `<span class="${cls}">${esc(p.t)}</span>`;
+    }).join('');
+    const line = (i, pre, post) => {
+      const v = this.slots[i];
+      return `<div class="slotrow ${this.zone === 'answer' && this.row === i ? 'sel' : ''} ${this.locked[i] ? 'locked' : ''}">${pre}
+        <span class="v ${v ? '' : 'empty'}">◂ ${v ? esc(TOKENS[v].label) : '________'} ▸</span>${post}</div>`;
+    };
+    const bank = ['person', 'reason'].map(k => `<div>${k === 'person' ? 'People' : 'Reasons'}: ${[...this.got].filter(t => TOKENS[t].kind === k).map(t => `<span>${esc(TOKENS[t].label)}</span>`).join('') || '-'}</div>`).join('');
+    return `<div class="grid3">
+      <div class="panel"><h2>Case file</h2><div class="list">${CLUES.map((c, i) => `<div class="item ${i === this.clue ? 'cur' : ''} ${this.seen.has(i) ? 'seen' : ''}">${esc(c.title)}</div>`).join('')}</div>
+        <div class="hint"><b>LB/RB</b> or <b>▲▼</b> clue</div></div>
+      <div class="panel ${this.zone === 'clue' ? 'focus' : ''}"><h2>${esc(CLUES[this.clue].title)}</h2><pre class="doc">${doc}</pre>
+        <div class="hint"><b>◀▶</b> pick an underlined word · <b>A</b> note it · <b>Y</b> to the answer</div></div>
+      <div class="panel ${this.zone === 'answer' ? 'focus' : ''}"><h2>What happened</h2>
+        <div class="stmt">
+          ${line(0, 'The letter was written by<br>', '')}
+          ${line(1, 'It was meant for<br>', '')}
+          ${line(2, 'It never arrived because<br>', '')}
+          <div class="slotrow ${this.zone === 'answer' && this.row === 3 ? 'sel' : ''}">[ CHECK ${this.knobs.batch ? 'ALL THREE' : 'THIS LINE'} ]</div>
+        </div>
+        <div class="fb ${this.fbc}">${esc(this.fb)}</div>
+        <div class="bank">${bank}</div>
+        <div class="hint"><b>▲▼</b> line · <b>◀▶</b> word · <b>X</b> check · <b>Y</b> back to clues</div>
+        ${this.solved ? `<div class="epi">${EPILOGUE}</div>` : ''}
+      </div></div>
+      <div class="state">state: clues seen ${this.seen.size}/5 · words noted ${this.got.size}/9 · checks ${this.checks} · solved ${this.solved} · time ${fmtT(timeOn(this.key))}</div>`;
+  },
+};
+
+// ---------------------------------------------------------------- variant: ASSEMBLE
+const FRAGS = {
+  a: { t: 'A note from Dr Kell reaches Oren Pike. Delivered.', time: '18:10' },
+  b: { t: 'T. buys his last tea of the night. Two sugars, the green cup.', time: '23:31' },
+  c: { t: 'Every night-crew account at the Gate is revoked. Authorised: AXIOM-SVC.', time: '23:40' },
+  d: { t: 'A letter leaves the stall, signed M. The server can\'t find uid 0219.', time: '23:52' },
+  e: { t: 'The power goes. The retries stop.', time: '02:10' },
+};
+const ORDER = ['a', 'b', 'c', 'd', 'e'];
+const assemble = {
+  key: 'assemble', name: 'Assemble',
+  knobs: { stamps: false, close: true },
+  knobInfo: { stamps: 'times on fragments', close: '"two or fewer wrong" signal' },
+  reset() { Object.assign(this, { tray: ['d', 'a', 'e', 'c', 'b'], slots: [null, null, null, null, null], area: 'tray', i: 0,
+    held: null, reader: false, clue: 0, checks: 0, fb: '', fbc: '', solved: false }); },
+  input(a) {
+    if (this.reader) {
+      if (a === 'lb' || a === 'left') this.clue = (this.clue + CLUES.length - 1) % CLUES.length;
+      if (a === 'rb' || a === 'right') this.clue = (this.clue + 1) % CLUES.length;
+      if (a === 'b' || a === 'y') this.reader = false;
+      return;
+    }
+    if (a === 'y') { this.reader = true; return; }
+    if (a === 'x') return this.check();
+    const len = this.area === 'tray' ? Math.max(this.tray.length, 1) : 5;
+    if (a === 'left') this.i = (this.i + len - 1) % len;
+    if (a === 'right') this.i = (this.i + 1) % len;
+    if (a === 'up' || a === 'down') { this.area = this.area === 'tray' ? 'slots' : 'tray'; this.i = Math.min(this.i, (this.area === 'tray' ? Math.max(this.tray.length, 1) : 5) - 1); }
+    if (a === 'b' && this.held) { this.tray.push(this.held); this.held = null; }
+    if (a === 'a') {
+      if (this.solved) return;
+      if (!this.held) {
+        if (this.area === 'tray' && this.tray[this.i]) { this.held = this.tray.splice(this.i, 1)[0]; this.i = Math.min(this.i, Math.max(this.tray.length - 1, 0)); }
+        else if (this.area === 'slots' && this.slots[this.i]) { this.held = this.slots[this.i]; this.slots[this.i] = null; }
+      } else if (this.area === 'slots') {
+        const out = this.slots[this.i]; this.slots[this.i] = this.held; this.held = out; // swap: displaced fragment is now held
+      } else { this.tray.splice(this.i, 0, this.held); this.held = null; }
+      this.fb = '';
+    }
+  },
+  check() {
+    if (this.solved) return;
+    if (this.slots.some(s => !s)) { this.fb = 'Fill the whole night before checking.'; this.fbc = 'warn'; return; }
+    this.checks++;
+    const wrong = this.slots.filter((s, i) => s !== ORDER[i]).length;
+    if (!wrong) { this.solved = true; this.fb = ''; return; }
+    if (this.knobs.close && wrong <= 2) { this.fb = 'Close. Two or fewer are out of place.'; this.fbc = 'warn'; }
+    else { this.fb = 'That isn\'t how the night went.'; this.fbc = 'bad'; }
+  },
+  story() {
+    const pos = id => this.slots.indexOf(id);
+    const L = [];
+    if (pos('b') >= 0 && pos('d') >= 0) L.push(pos('b') < pos('d') ? 'Someone at the stall wrote to the man with the green cup, after he\'d gone.' : 'The letter went before he\'d even had his tea?');
+    if (pos('c') >= 0 && pos('d') >= 0) L.push(pos('c') < pos('d') ? 'His account was gone before she pressed send.' : 'The letter bounced, and only then were the accounts revoked?');
+    if (pos('a') >= 0 && pos('c') >= 0 && pos('a') < pos('c')) L.push('The day crew\'s mail still worked.');
+    if (pos('e') === 4) L.push('Then the water came.');
+    else if (pos('e') >= 0) L.push('The power went... and the night carried on?');
+    return L;
+  },
+  draw() {
+    const cv = document.getElementById('scene'); if (!cv) return;
+    const g = cv.getContext('2d'), W = cv.width, H = cv.height, has = id => this.slots.includes(id), pos = id => this.slots.indexOf(id);
+    const dark = has('e');
+    g.fillStyle = dark ? '#010201' : '#03070a'; g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(200,220,210,.25)'; g.fillRect((i * 97) % W, (i * 53) % (H * .45), 1, 1); }
+    const sea = dark ? H * .66 : H * .78;
+    // lock tower
+    g.fillStyle = '#0b1611'; g.fillRect(300, H * .25, 60, sea - H * .25);
+    g.fillStyle = has('c') ? '#ef4444' : (dark ? '#111' : '#f5c46b'); g.fillRect(318, H * .32, 24, 18);
+    if (has('c')) { g.fillStyle = '#ef4444'; g.font = '11px IBM Plex Mono, monospace'; g.fillText('REVOKED', 305, H * .27); }
+    // mail mast
+    g.strokeStyle = '#1f3a2c'; g.lineWidth = 3; g.beginPath(); g.moveTo(520, sea); g.lineTo(520, H * .2); g.stroke();
+    g.fillStyle = dark ? '#111' : (Math.floor(performance.now() / 600) % 2 ? '#22c55e' : '#0a3a1c'); g.beginPath(); g.arc(520, H * .2, 5, 0, 7); g.fill();
+    // tea stall
+    g.fillStyle = '#0d1a13'; g.fillRect(80, sea - 50, 90, 50);
+    g.fillStyle = has('b') && !dark ? '#f59e0b' : '#1a2a20'; g.fillRect(90, sea - 42, 70, 16);
+    if (has('b')) { g.fillStyle = '#9ca3af'; g.fillRect(186, sea - 34, 8, 28); g.beginPath(); g.arc(190, sea - 40, 6, 0, 7); g.fill();
+      g.fillStyle = '#22c55e'; g.fillRect(196, sea - 24, 6, 7); }
+    // day note
+    if (has('a')) { g.fillStyle = '#22c55e'; g.font = '11px IBM Plex Mono, monospace'; g.fillText('18:10 ✓ to Pike', 378, H * .36); }
+    // the letter
+    if (has('d')) {
+      const blocked = has('c') && pos('c') < pos('d');
+      const x = blocked ? 470 : 330, y = blocked ? H * .26 : H * .44;
+      g.setLineDash([4, 4]); g.strokeStyle = '#f59e0b'; g.lineWidth = 1; g.beginPath(); g.moveTo(125, sea - 50); g.quadraticCurveTo(300, H * .05, x, y); g.stroke(); g.setLineDash([]);
+      g.fillStyle = '#f59e0b'; g.fillRect(x - 9, y - 6, 18, 12); g.fillStyle = '#050806'; g.beginPath(); g.moveTo(x - 9, y - 6); g.lineTo(x, y); g.lineTo(x + 9, y - 6); g.fill();
+      if (blocked) { g.fillStyle = '#f59e0b'; g.font = '14px IBM Plex Mono, monospace'; g.fillText('?', x + 14, y + 5); }
+    }
+    // water
+    g.fillStyle = dark ? '#0a2a3a' : '#06141c'; g.fillRect(0, sea, W, H - sea);
+    g.strokeStyle = '#123848'; for (let x = 0; x < W; x += 22) { g.beginPath(); g.moveTo(x, sea + 6); g.lineTo(x + 10, sea + 6); g.stroke(); }
+  },
+  render() {
+    const card = (id, cls, lab) => id
+      ? `<div class="card ${cls}"><span class="lab">${lab}${this.knobs.stamps ? ' · ' + FRAGS[id].time : ''}</span>${esc(FRAGS[id].t)}</div>`
+      : `<div class="card empty ${cls}"><span class="lab">${lab}</span>· · ·</div>`;
+    const trayCards = [0, 1, 2, 3, 4].map(i => card(this.tray[i], this.area === 'tray' && this.i === i ? 'cur' : '', 'fragment')).join('');
+    const slotLab = i => i === 0 ? 'earliest' : i === 4 ? 'latest' : '·';
+    const slotCards = this.slots.map((s, i) => card(s, this.area === 'slots' && this.i === i ? 'cur' : '', `${i + 1} ${slotLab(i)}`)).join('');
+    const story = this.story();
+    const c = CLUES[this.clue];
+    return `<div class="asm">
+      <canvas id="scene" width="640" height="200"></canvas>
+      <div class="panel"><h2>The night so far</h2><div class="story">${story.length ? story.map(l => `<div class="ln">${esc(l)}</div>`).join('') : '<div class="ln dim">Place fragments on the night to see it.</div>'}</div></div>
+      <div class="panel ${this.area === 'tray' ? 'focus' : ''}"><h2>Fragments ${this.held ? `· holding: <span style="color:var(--amber)">${esc(FRAGS[this.held].t)}</span>` : ''}</h2><div class="cards">${trayCards}</div></div>
+      <div class="panel ${this.area === 'slots' ? 'focus' : ''}"><h2>14 March, in order</h2><div class="cards">${slotCards}</div>
+        <div class="fb ${this.fbc}">${esc(this.fb)}</div>
+        <div class="hint"><b>◀▶</b> move · <b>▲▼</b> fragments / night · <b>A</b> pick up, place, swap · <b>B</b> drop · <b>X</b> check · <b>Y</b> read the sources</div>
+        ${this.solved ? `<div class="epi">${EPILOGUE}</div>` : ''}
+      </div></div>
+      ${this.reader ? `<div class="overlay"><h2 style="color:var(--dim);font-size:12px">SOURCE ${this.clue + 1}/5 · ${esc(c.title)} · LB/RB browse · B close</h2><pre class="doc">${esc(plain(c.text))}</pre></div>` : ''}
+      <div class="state">state: placed ${this.slots.filter(Boolean).length}/5 · checks ${this.checks} · solved ${this.solved} · time ${fmtT(timeOn(this.key))}</div>`;
+  },
+};
+
+// ---------------------------------------------------------------- variant: READ
+const COLS = 16, ROWS = 8;
+const DUMPS = [
+  { title: 'Outbox 4471', hdr: 'mail server · outbox · MSG 4471 · sent 14 MAR 23:52 · status UNDELIVERED · to: (blank)', words: ['MIRA', 'GREENCUP', '0219', 'HELD'] },
+  { title: 'Server log', hdr: 'mail server · delivery log · 14 MAR 18:00 - 02:10 · 7 entries', words: ['PIKE', '0219', 'REVOKED', 'HELD', 'POWER'] },
+  { title: 'Staff directory', hdr: 'gate authority · staff directory · bulk change 14 MAR 23:40', words: ['ARLAN', '0219', 'NIGHT', 'REVOKED', 'AXIOM'] },
+  { title: 'Stall till', hdr: 'gate 9 stop tea · till memory · last sale 14 MAR 23:31', words: ['MIRA', 'ARLAN', 'GREENCUP', 'NIGHT'] },
+  { title: 'MSG 4466', hdr: 'mail server · MSG 4466 · sent 14 MAR 18:10 · DELIVERED', words: ['KELL', 'PIKE', 'DELIVERED'] },
+];
+const HEX = '0123456789ABCDEF', NOISEL = 'GHIJKLMNOPRSTUVWY';
+function buildDump(d, di, letterNoise) {
+  const place = rng(101 + di * 977), noise = rng(5 + di * 31);
+  const cells = new Array(COLS * ROWS).fill(null), spans = [];
+  for (const w of d.words) {
+    const chunks = []; for (let i = 0; i < w.length; i += 2) chunks.push(w.slice(i, i + 2));
+    const padded = w.length % 2 === 1;
+    for (let tries = 0; tries < 500; tries++) {
+      const r = Math.floor(place() * ROWS), c = Math.floor(place() * (COLS - chunks.length + 1)), s = r * COLS + c;
+      let ok = true; for (let k = -1; k <= chunks.length; k++) { const j = s + k; if (j >= 0 && j < cells.length && Math.floor(j / COLS) === r && cells[j]) ok = false; }
+      if (!ok) continue;
+      chunks.forEach((ch, k) => cells[s + k] = { w, ch: ch.length === 1 ? ch + HEX[Math.floor(place() * 16)] : ch });
+      spans.push({ w, s, e: s + chunks.length - 1, padded }); break;
+    }
+  }
+  const out = cells.map(c => c ? c.ch : (letterNoise && noise() < .14
+    ? NOISEL[Math.floor(noise() * NOISEL.length)] + HEX[Math.floor(noise() * 16)]
+    : HEX[Math.floor(noise() * 16)] + HEX[Math.floor(noise() * 16)]));
+  return { cells: out, spans };
+}
+const KEY = ['MIRA', 'GREENCUP', 'ARLAN', '0219', 'REVOKED'];
+const read = {
+  key: 'read', name: 'Read',
+  knobs: { story: true, letterNoise: false },
+  knobInfo: { story: 'notebook writes story lines', letterNoise: 'letter noise in the hex' },
+  reset() { Object.assign(this, { d: 0, cur: DUMPS.map(() => 0), sel: null, noticed: {}, misses: 0, fb: '', fbc: '', solved: false }); this.rebuild(); },
+  rebuild() { this.built = DUMPS.map((d, i) => buildDump(d, i, this.knobs.letterNoise)); },
+  count(w) { return this.noticed[w] ? this.noticed[w].size : 0; },
+  input(a) {
+    if (a === 'lb' || a === 'rb') { this.d = (this.d + (a === 'rb' ? 1 : DUMPS.length - 1)) % DUMPS.length; this.sel = null; return; }
+    const n = COLS * ROWS; let c = this.cur[this.d];
+    if (a === 'left') c = (c + n - 1) % n; if (a === 'right') c = (c + 1) % n;
+    if (a === 'up') c = (c + n - COLS) % n; if (a === 'down') c = (c + COLS) % n;
+    this.cur[this.d] = c;
+    if (a === 'b') this.sel = null;
+    if (a === 'a') {
+      if (this.sel === null) { this.sel = c; this.fb = 'Marking... move to the end and press A.'; this.fbc = ''; return; }
+      const s = Math.min(this.sel, c), e = Math.max(this.sel, c); this.sel = null;
+      const hit = this.built[this.d].spans.find(sp => sp.s === s && (sp.e === e || (sp.padded && sp.e - 1 === e && sp.e > sp.s)));
+      if (!hit) { this.misses++; this.fb = 'Just noise.'; this.fbc = 'bad'; return; }
+      const set = this.noticed[hit.w] || (this.noticed[hit.w] = new Set());
+      if (set.has(this.d)) { this.fb = `Already marked ${hit.w} here.`; this.fbc = ''; return; }
+      set.add(this.d);
+      this.fb = set.size >= 2 ? `${hit.w} again. It's real: it turns up in ${set.size} places.` : `${hit.w}? Maybe. One sighting.`;
+      this.fbc = set.size >= 2 ? 'ok' : 'warn';
+      if (KEY.every(w => this.count(w) > 0) && this.count('0219') >= 2) this.solved = true;
+    }
+  },
+  lines() {
+    const n = w => this.count(w), L = [];
+    if (n('MIRA') >= 2) L.push('M. is Mira. She runs the tea stall at the Gate 9 stop.');
+    if (n('GREENCUP') >= 2 && n('ARLAN')) L.push('The green cup is Arlan\'s. Night lock keeper.');
+    if (n('0219') >= 2 && this.noticed['0219'].has(2) && n('ARLAN')) L.push('uid 0219 is Arlan. The letter was for him.');
+    if (n('REVOKED') >= 2) L.push('0219 was revoked at 23:40. The letter left at 23:52.');
+    if (n('HELD') >= 2 && n('POWER')) L.push('The server held it, retrying, until the power went.');
+    if (n('AXIOM')) L.push('Revoked by AXIOM.');
+    return L;
+  },
+  render() {
+    const b = this.built[this.d], c = this.cur[this.d];
+    const lo = this.sel === null ? -1 : Math.min(this.sel, c), hi = this.sel === null ? -1 : Math.max(this.sel, c);
+    const mark = new Array(COLS * ROWS).fill('');
+    for (const sp of b.spans) { const k = this.noticed[sp.w]; if (k && k.has(this.d)) for (let j = sp.s; j <= sp.e; j++) mark[j] = k.size >= 2 ? 'n2' : 'n1'; }
+    const grid = b.cells.map((t, j) => `<span class="${mark[j]} ${j >= lo && j <= hi ? 'selr' : ''} ${j === c ? 'cursor' : ''}">${t}</span>`).join('');
+    const all = [...new Set(DUMPS.flatMap(d => d.words))];
+    const words = all.filter(w => this.count(w)).map(w => `<span class="w ${this.count(w) >= 2 ? 'n2' : 'n1'}">${w}${this.count(w) >= 2 ? ' ×' + this.count(w) : ''}</span>`).join('') || '<span class="sub">nothing yet</span>';
+    const lines = this.knobs.story ? `<h2 style="margin-top:14px">Notebook</h2><div class="story">${this.lines().map(l => `<div class="ln">${esc(l)}</div>`).join('') || '<div class="ln dim">-</div>'}</div>` : '';
+    return `<div class="rd">
+      <div class="panel focus"><div class="tabs">${DUMPS.map((d, i) => `<div class="item ${i === this.d ? 'cur' : ''}">${esc(d.title)}</div>`).join('')}</div>
+        <div class="hdr">${esc(DUMPS[this.d].hdr)}</div><div class="hex">${grid}</div>
+        <div class="fb ${this.fbc}">${esc(this.fb)}</div>
+        <div class="hint"><b>LB/RB</b> dump · <b>✛</b> move · <b>A</b> mark start, <b>A</b> again at the end · <b>B</b> cancel. Words hide split across pairs. A word you find in two dumps is confirmed.</div></div>
+      <div class="panel"><h2>Noticed</h2><div class="words">${words}</div>${lines}
+        ${this.solved ? `<div class="epi">${EPILOGUE}</div>` : ''}</div></div>
+      <div class="state">state: words noticed ${Object.keys(this.noticed).length}/${all.length} · confirmed ${all.filter(w => this.count(w) >= 2).length} · misses ${this.misses} · solved ${this.solved} · time ${fmtT(timeOn(this.key))}</div>`;
+  },
+};
+
+// ---------------------------------------------------------------- shell: switcher, knobs, input
+const VARIANTS = [deduce, assemble, read];
+VARIANTS.forEach(v => v.reset());
+const times = {}; let since = performance.now();
+const timeOn = k => (times[k] || 0) + (cur().key === k ? performance.now() - since : 0);
+let vi = Math.max(0, VARIANTS.findIndex(v => v.key === new URLSearchParams(location.search).get('variant')));
+const cur = () => VARIANTS[vi];
+function setVariant(i) {
+  times[cur().key] = timeOn(cur().key); since = performance.now();
+  vi = (i + VARIANTS.length) % VARIANTS.length;
+  const u = new URL(location); u.searchParams.set('variant', cur().key); history.replaceState(null, '', u);
+  render();
+}
+function render() {
+  const v = cur();
+  document.getElementById('app').innerHTML = v.render();
+  document.getElementById('vlabel').innerHTML = `${'ABC'[vi]} · ${v.name} <small>(V / Select)</small>`;
+  document.getElementById('knobs').innerHTML = Object.keys(v.knobs).map(k => `<button data-k="${k}" class="${v.knobs[k] ? 'on' : ''}">${esc(v.knobInfo[k])}</button>`).join('') + '<button data-reset>reset</button>';
+  if (v.draw) v.draw();
+}
+document.getElementById('knobs').addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return; const v = cur();
+  if (t.dataset.reset !== undefined) v.reset();
+  else { v.knobs[t.dataset.k] = !v.knobs[t.dataset.k]; if (v.rebuild) v.rebuild(); }
+  t.blur(); render();
+});
+document.getElementById('prev').onclick = () => setVariant(vi - 1);
+document.getElementById('next').onclick = () => setVariant(vi + 1);
+function act(a) { if (a === 'variant') return setVariant(vi + 1); cur().input(a); render(); }
+const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'a', ' ': 'a', Escape: 'b', Backspace: 'b',
+  x: 'x', y: 'y', q: 'lb', e: 'rb', v: 'variant', ',': 'prev', '.': 'variant' };
+addEventListener('keydown', e => {
+  const a = KEYS[e.key] || KEYS[e.key.toLowerCase()]; if (!a) return; e.preventDefault();
+  if (a === 'prev') return setVariant(vi - 1); act(a);
+});
+// gamepad: standard mapping, edge-triggered, d-pad / stick repeat
+const PADMAP = { 0: 'a', 1: 'b', 2: 'x', 3: 'y', 4: 'lb', 5: 'rb', 8: 'variant', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
+const held = {};
+function poll(t) {
+  let p = null; try { p = navigator.getGamepads ? Array.from(navigator.getGamepads()).find(Boolean) : null; } catch (e) {}
+  if (p) {
+    const st = { ...Object.fromEntries(Object.entries(PADMAP).map(([b, a]) => [a, !!(p.buttons[b] && p.buttons[b].pressed)])) };
+    const ax = p.axes || [];
+    if (ax[0] < -.6) st.left = true; if (ax[0] > .6) st.right = true; if (ax[1] < -.6) st.up = true; if (ax[1] > .6) st.down = true;
+    for (const [a, down] of Object.entries(st)) {
+      const h = held[a];
+      if (down && !h) { held[a] = { at: t, next: t + 320 }; act(a); }
+      else if (down && h && ['up', 'down', 'left', 'right'].includes(a) && t >= h.next) { h.next = t + 90; act(a); }
+      else if (!down) delete held[a];
+    }
+  }
+  if (cur().draw) cur().draw();
+  requestAnimationFrame(poll);
+}
+setInterval(() => { const s = document.querySelector('.state'); if (s) render(); }, 1000);
+render(); requestAnimationFrame(poll);
+</script>
+</body>
+</html>
